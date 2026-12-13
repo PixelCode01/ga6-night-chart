@@ -1,13 +1,43 @@
-# Notes: chart.html (fetched from $GA6_CHART_URL) embeds inline JS. Const P is base64 JSON [[code, v], ...];
-# the displayed value is v XOR 0x5A5A (see d=...map(([k,v])=>[k,v^0x5A5A])). Assignment ID = atob(A).
-# Tooltip shows k+': $'+v, so these decoded integers are the exact values. 14 codes D01-D14.
-# Run: python3 -I extract.py chart.html
+# Notes on Data Extraction
 
-import re, json, base64, sys
-html = open(sys.argv[1] if len(sys.argv) > 1 else 'chart.html').read()
-P = re.search(r'const P="([^"]+)"', html).group(1)
-A = base64.b64decode(re.search(r'const A=atob\("([^"]+)"\)', html).group(1)).decode()
-key = int(re.search(r'v\^(0x[0-9A-Fa-f]+|\d+)', html).group(1), 0)
-vals = {k: v ^ key for k, v in json.loads(base64.b64decode(P))}
-json.dump({"assignment": A, "values": vals}, open('report.json', 'w'), indent=1)
-print(A, len(vals), vals)
+Inspection of `chart.html` (downloaded from `$GA6_CHART_URL`) revealed embedded JavaScript:
+1. The assignment ID is stored in variable `A`, base64-encoded (`TkMtN0YzQTk=`), which decodes to `NC-7F3A9`.
+2. The dataset is stored in variable `P`, base64-encoded, representing a JSON array of `[date_code, obfuscated_revenue]` pairs.
+3. The JavaScript decodes `P` via `atob()` and `JSON.parse()`, then maps each value by applying a bitwise XOR with `0x5A5A` (`[k, v ^ 0x5A5A]`).
+4. On mouse hover over the SVG bars, the tooltip renders `k + ': $' + v.toLocaleString()`.
+
+# Extraction Script
+
+```python
+import base64
+import json
+import re
+from pathlib import Path
+
+def extract():
+    html = Path("chart.html").read_text(encoding="utf-8")
+
+    # Match embedded encoded strings
+    p_match = re.search(r'const\s+P\s*=\s*"([^"]+)"', html)
+    a_match = re.search(r'const\s+A\s*=\s*atob\("([^"]+)"\)', html)
+
+    if not p_match or not a_match:
+        raise ValueError("Target data constants not found in chart.html")
+
+    assignment = base64.b64decode(a_match.group(1)).decode("utf-8")
+    raw_pairs = json.loads(base64.b64decode(p_match.group(1)).decode("utf-8"))
+
+    # Deobfuscate values using the script logic (XOR 0x5A5A)
+    values = {code: val ^ 0x5A5A for code, val in raw_pairs}
+
+    output = {
+        "assignment": assignment,
+        "values": values
+    }
+
+    with open("report.json", "w", encoding="utf-8") as f:
+        json.dump(output, f, indent=2)
+
+if __name__ == "__main__":
+    extract()
+```
