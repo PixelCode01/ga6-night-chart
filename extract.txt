@@ -1,0 +1,13 @@
+# Notes: chart.html (fetched from $GA6_CHART_URL) embeds inline JS. Const P is base64 JSON [[code, v], ...];
+# the displayed value is v XOR 0x5A5A (see d=...map(([k,v])=>[k,v^0x5A5A])). Assignment ID = atob(A).
+# Tooltip shows k+': $'+v, so these decoded integers are the exact values. 14 codes D01-D14.
+# Run: python3 -I extract.py chart.html
+
+import re, json, base64, sys
+html = open(sys.argv[1] if len(sys.argv) > 1 else 'chart.html').read()
+P = re.search(r'const P="([^"]+)"', html).group(1)
+A = base64.b64decode(re.search(r'const A=atob\("([^"]+)"\)', html).group(1)).decode()
+key = int(re.search(r'v\^(0x[0-9A-Fa-f]+|\d+)', html).group(1), 0)
+vals = {k: v ^ key for k, v in json.loads(base64.b64decode(P))}
+json.dump({"assignment": A, "values": vals}, open('report.json', 'w'), indent=1)
+print(A, len(vals), vals)
