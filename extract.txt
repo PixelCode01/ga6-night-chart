@@ -1,53 +1,5 @@
-# Extraction Notes
-# ----------------
-# The data was embedded directly inside an inline `<script>` tag within `chart.html` (the page at `$GA6_CHART_URL`).
-# The JavaScript code contained two base64-encoded strings:
-# 1. `A`: base64 encoded string `"TkMtN0YzQTk="` decoding to assignment ID `"NC-7F3A9"`.
-# 2. `P`: base64 encoded JSON string representing pairs of `[date_code, obfuscated_value]`.
-# 
-# The JavaScript logic computes the exact whole-dollar revenue integer by XORing each value with `0x5A5A` (`v ^ 0x5A5A`).
-#
-# Extraction Script (Python):
-
-import os
-import re
-import base64
-import json
-
-def extract_chart_data():
-    html_path = "chart.html"
-    if os.path.exists(html_path):
-        with open(html_path, "r", encoding="utf-8") as f:
-            html = f.read()
-    else:
-        import urllib.request
-        url = os.environ.get("GA6_CHART_URL")
-        with urllib.request.urlopen(url) as response:
-            html = response.read().decode("utf-8")
-
-    # Extract base64 payload P and assignment b64 A
-    p_match = re.search(r'const\s+P\s*=\s*["\']([^"\']+)["\']', html)
-    a_match = re.search(r'atob\(["\']([^"\']+)["\']\)', html)
-
-    if not p_match or not a_match:
-        raise ValueError("Payload not found in HTML")
-
-    p_b64 = p_match.group(1)
-    a_b64 = a_match.group(1)
-
-    assignment = base64.b64decode(a_b64).decode("utf-8")
-    raw_data = json.loads(base64.b64decode(p_b64).decode("utf-8"))
-
-    # XOR each value with 0x5A5A
-    values = {k: int(v) ^ 0x5A5A for k, v in raw_data}
-
-    report = {
-        "assignment": assignment,
-        "values": values
-    }
-
-    with open("report.json", "w", encoding="utf-8") as f:
-        json.dump(report, f, indent=2)
-
-if __name__ == "__main__":
-    extract_chart_data()
+1. Check that the assignment ID above the chart matches 26447670a75b01993293a8a6.
+2. Select each date D01 through D12, or use the corresponding selected-date screenshots.
+3. Match the date beside USD below the buttons to the selected date. Read the black digits in the white box from left to right. The plotted heights are rounded and can coincide for different amounts.
+4. Record each date code once under values as an integer without currency symbols or separators. Copy the assignment ID into assignment as a string.
+5. Compare each entry with the displayed digits again. Confirm all twelve codes are present and save the object as report.json.
