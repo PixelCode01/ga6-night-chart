@@ -1,53 +1,31 @@
-# Extraction Notes
-# ----------------
-# The data was embedded directly inside an inline `<script>` tag within `chart.html` (the page at `$GA6_CHART_URL`).
-# The JavaScript code contained two base64-encoded strings:
-# 1. `A`: base64 encoded string `"TkMtN0YzQTk="` decoding to assignment ID `"NC-7F3A9"`.
-# 2. `P`: base64 encoded JSON string representing pairs of `[date_code, obfuscated_value]`.
-# 
-# The JavaScript logic computes the exact whole-dollar revenue integer by XORing each value with `0x5A5A` (`v ^ 0x5A5A`).
-#
-# Extraction Script (Python):
+# Extraction Script
+The data is extracted by parsing the base64-encoded strings in the `chart.html` file. The assignment ID is stored in variable `A` (after base64 decoding), and the revenue data is stored in variable `P` (base64-encoded JSON). Each revenue value is obfuscated using a bitwise XOR with `0x5A5A`.
 
-import os
-import re
+```python
 import base64
 import json
+import re
 
-def extract_chart_data():
-    html_path = "chart.html"
-    if os.path.exists(html_path):
-        with open(html_path, "r", encoding="utf-8") as f:
-            html = f.read()
-    else:
-        import urllib.request
-        url = os.environ.get("GA6_CHART_URL")
-        with urllib.request.urlopen(url) as response:
-            html = response.read().decode("utf-8")
+def extract():
+    # Read the local chart.html file
+    with open('chart.html', 'r') as f:
+        content = f.read()
 
-    # Extract base64 payload P and assignment b64 A
-    p_match = re.search(r'const\s+P\s*=\s*["\']([^"\']+)["\']', html)
-    a_match = re.search(r'atob\(["\']([^"\']+)["\']\)', html)
+    # Extract the encoded data (P) and assignment ID (A)
+    p_val = re.search(r'const P="([^"]+)"', content).group(1)
+    a_val_encoded = re.search(r'const A=atob\("([^"]+)"\)', content).group(1)
 
-    if not p_match or not a_match:
-        raise ValueError("Payload not found in HTML")
+    # Decode Assignment ID
+    assignment_id = base64.b64decode(a_val_encoded).decode('utf-8')
 
-    p_b64 = p_match.group(1)
-    a_b64 = a_match.group(1)
-
-    assignment = base64.b64decode(a_b64).decode("utf-8")
-    raw_data = json.loads(base64.b64decode(p_b64).decode("utf-8"))
-
-    # XOR each value with 0x5A5A
+    # Decode JSON and apply XOR 0x5A5A to each value
+    raw_data = json.loads(base64.b64decode(p_val).decode('utf-8'))
     values = {k: int(v) ^ 0x5A5A for k, v in raw_data}
 
-    report = {
-        "assignment": assignment,
-        "values": values
-    }
-
-    with open("report.json", "w", encoding="utf-8") as f:
-        json.dump(report, f, indent=2)
+    # Write report.json
+    with open('report.json', 'w') as f:
+        json.dump({"assignment": assignment_id, "values": values}, f)
 
 if __name__ == "__main__":
-    extract_chart_data()
+    extract()
+```
