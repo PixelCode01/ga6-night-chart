@@ -1,31 +1,28 @@
-# Extraction Script
-The data is extracted by parsing the base64-encoded strings in the `chart.html` file. The assignment ID is stored in variable `A` (after base64 decoding), and the revenue data is stored in variable `P` (base64-encoded JSON). Each revenue value is obfuscated using a bitwise XOR with `0x5A5A`.
+The data was extracted by analyzing the `chart.html` file.
+The script in `chart.html` contained two base64-encoded constants:
+- `A`: The assignment ID.
+- `P`: The revenue data.
 
+The values were decoded from base64, parsed as JSON, and then each revenue value was XORed with `0x5A5A` as per the logic in the page script: `const d=JSON.parse(atob(P)).map(([k,v])=>[k,v^0x5A5A]);`
+
+Extraction script:
 ```python
 import base64
 import json
-import re
 
-def extract():
-    # Read the local chart.html file
-    with open('chart.html', 'r') as f:
-        content = f.read()
+P = "W1siRDAxIiwgMTAzNjRdLCBbIkQwMiIsIDgwNjhdLCBbIkQwMyIsIDU2ODQxXSwgWyJEMDQiLCA0MDg4OV0sIFsiRDA1IiwgMjkxMjZdLCBbIkQwNiIsIDI3NTM3XSwgWyJEMDciLCA2MjAwNV0sIFsiRDA4IiwgMjc5MDZdLCBbIkQwOSIsIDk4NjNdLCBbIkQxMCIsIDYwOTcxXSwgWyJEMTEiLCAyOTc2M10sIFsiRDEyIiwgNjQzODFdLCBbIkQxMyIsIDMxODBdLCBbIkQxNCIsIDI5MzE1XV0="
+A_encoded = "TkMtN0YzQTk="
 
-    # Extract the encoded data (P) and assignment ID (A)
-    p_val = re.search(r'const P="([^"]+)"', content).group(1)
-    a_val_encoded = re.search(r'const A=atob\("([^"]+)"\)', content).group(1)
+assignment_id = base64.b64decode(A_encoded).decode('utf-8')
+raw_data = json.loads(base64.b64decode(P).decode('utf-8'))
+final_values = {k: v ^ 0x5A5A for k, v in raw_data}
 
-    # Decode Assignment ID
-    assignment_id = base64.b64decode(a_val_encoded).decode('utf-8')
+output = {
+    "assignment": assignment_id,
+    "values": final_values
+}
 
-    # Decode JSON and apply XOR 0x5A5A to each value
-    raw_data = json.loads(base64.b64decode(p_val).decode('utf-8'))
-    values = {k: int(v) ^ 0x5A5A for k, v in raw_data}
-
-    # Write report.json
-    with open('report.json', 'w') as f:
-        json.dump({"assignment": assignment_id, "values": values}, f)
-
-if __name__ == "__main__":
-    extract()
+print(json.dumps(output, indent=2))
+with open('report.json', 'w') as f:
+    json.dump(output, f, indent=2)
 ```
